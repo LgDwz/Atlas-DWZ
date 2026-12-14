@@ -1603,8 +1603,18 @@ def criar_mes_novo(cfg, dia):
     da de cima e as tabelas dinâmicas não perdem os filtros de Status/Tarefa."""
     novo = arquivo_consolidado(cfg, dia)
     ant = arquivo_consolidado(cfg, dt.date(dia.year, dia.month, 1) - dt.timedelta(days=1))
-    if os.path.exists(novo) or not os.path.exists(ant):
+    if os.path.exists(novo):
         return
+    if not os.path.exists(ant):
+        # 14/12 (Luiz): PC novo, sem consolidado nenhum — usa o esqueleto (abas, tabelas dinâmicas e formato,
+        # sem dados) que vem junto com o Atlas. Os dias do mês entram do OFS na conferência do mês inteiro.
+        modelo = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'consolidado_modelo.xlsx')
+        if not os.path.exists(modelo):
+            return
+        os.makedirs(os.path.dirname(novo), exist_ok=True)
+        log.info('Sem o consolidado de %s e do mês anterior: criando o %s a partir do esqueleto do Atlas.',
+                 MESES[dia.month - 1], os.path.basename(novo))
+        ant = modelo
     shutil.copy2(ant, novo)
     c = Consolidado(novo)
     marca = {}
