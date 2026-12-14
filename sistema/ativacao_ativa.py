@@ -804,6 +804,31 @@ class WFM:
             ct_ok = re.sub(r'\D', '', str(contrato))
             if ct_wfm and ct_wfm.lstrip('0') != ct_ok.lstrip('0'):
                 raise RuntimeError('o WFM abriu outra atividade (contrato %s, esperado %s) — não li nada' % (ct_wfm or '?', ct_ok))
+        base = {'nap': campos.get('Nap', ''), 'splitter': campos.get('Splitter', ''), 'tipo': campos.get('Tipo de Atividade', ''), 'tarefa': campos.get('Tarefa', ''),
+                'obs': campos.get('Observações do Fechamento', ''), 'status': campos.get('Status da Atividade', ''),
+                'produtos': campos.get('Produtos Adicionais', ''), 'I': [], 'D': [], 'tem_inventario': False, '_id': id_atividade}
+        try:
+            dados = self._ler_inventario(base)
+        except RuntimeError as e:
+            # 14/12 (Luiz, opção 1): o WFM não carregou o inventário — tenta o do site CIP Platform
+            # (só nesses 2 erros; aba travada/sessão caída seguem para a recuperação de sempre)
+            if not contrato or not re.search(r'botão Inventário|não terminou de carregar', str(e)):
+                raise
+            import inventario_site as IS
+            dados = IS.completar_wfm(self.cfg, base, contrato, erro_wfm=e)
+            if dados is None:
+                raise
+            return dados
+        if contrato:
+            try:
+                import inventario_site as IS
+                dados = IS.completar_wfm(self.cfg, dados, contrato)
+            except Exception as e:
+                log.warning('Inventário do site: não comparei com o WFM (%s)', str(e)[:80])
+        return dados
+
+    def _ler_inventario(self, base):
+        d = self.drv
         bt = self._esperar(lambda: [b for b in d.find_elements('css selector', 'button') if (b.get_attribute('aria-label') or b.text or '').strip() == 'Inventário' and b.is_displayed()], 15)
         if not bt:
             raise RuntimeError('não achei o botão Inventário no OFS')
@@ -823,14 +848,12 @@ class WFM:
         if not txt:
             txt = ler_txt() or ''
             if contagens_inventario(txt).get('I') or contagens_inventario(txt).get('D'):
-                self._diag_inventario(id_atividade, txt)
+                self._diag_inventario(base.get('_id', ''), txt)
                 inst, des = parse_inventario(txt)
                 raise RuntimeError('o inventário do WFM não terminou de carregar (títulos: %s, li %d instalado(s) e %d desinstalado(s))'
                                    % (contagens_inventario(txt), len(inst), len(des)))
         inst, des = parse_inventario(txt)
-        return {'nap': campos.get('Nap', ''), 'splitter': campos.get('Splitter', ''), 'tipo': campos.get('Tipo de Atividade', ''), 'tarefa': campos.get('Tarefa', ''),
-                'obs': campos.get('Observações do Fechamento', ''), 'status': campos.get('Status da Atividade', ''),
-                'produtos': campos.get('Produtos Adicionais', ''), 'I': inst, 'D': des, 'tem_inventario': bool(txt)}
+        return dict(base, I=inst, D=des, tem_inventario=bool(txt))
 
 
 def nap_do_cob(drv, cfg, contrato):
@@ -1379,6 +1402,7 @@ def preencher_ativacoes(cfg, drv, ativa, ofs, executadas, mes_ref, etapa_cb=lamb
             dup = [e for e in (form.get('erros') or []) if re.search(r'DUPLICIDADE.*tipos\s+iguais', e, re.I)]
             if dup and res in ('ok', 'rejeitar'):
                 res, motivos = 'lista', motivos + ['Duplicado em outro BM (a Copel reprova) — ver qual dos dois fica: %s' % dup[0].split('::')[-1].strip()[:120]]
+            motivos = list(motivos) + list((dados or {}).get('avisos_site') or [])   # 14/12: WFM × site / material do site
             # 14/12 (Luiz): serial repetido em outro contrato (site do inventário + registro do Atlas) e quantidade absurda
             if plano and res == 'ok':
                 import inventario_site as IS

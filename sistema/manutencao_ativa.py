@@ -587,6 +587,7 @@ def preencher_manutencoes(cfg, drv, ativa, ofs, executadas, mes_ref, modo='salva
             dup = [e for e in (form.get('erros') or []) if re.search(r'DUPLICIDADE.*tipos\s+iguais', e, re.I)]
             if dup and res == 'ok':
                 res, motivos = 'lista', motivos + ['Duplicado em outro BM (a Copel reprova): %s' % dup[0].split('::')[-1].strip()[:120]]
+            motivos = list(motivos) + list((dados or {}).get('avisos_site') or [])   # 14/12: WFM × site / material do site
             # 14/12 (Luiz): serial repetido em outro contrato (site do inventário + registro do Atlas) e quantidade absurda
             if plano and res == 'ok':
                 import inventario_site as IS
