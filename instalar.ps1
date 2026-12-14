@@ -1,10 +1,10 @@
-﻿# Instalador / atualizador do Atlas (CIP Telecom)
+﻿# Instalador / atualizador do Atlas (Atlas-DWZ)
 # Uso: powershell -NoProfile -ExecutionPolicy Bypass -File instalar.ps1  [-SoAtualizar]
-param([switch]$SoAtualizar, [string]$Repo = "https://github.com/LgDwz/atlas-cip.git")
+param([switch]$SoAtualizar, [string]$Repo = "https://github.com/LgDwz/Atlas-DWZ.git")
 $ErrorActionPreference = "Stop"
 $Base = "C:\CIP"
 $Orq  = "$Base\Orquestrador"
-$Clone = "$Orq\atlas-cip"
+$Clone = "$Orq\Atlas-DWZ"
 $Sis  = "$Orq\sistema"
 
 function Passo($t) { Write-Host ""; Write-Host "==> $t" -ForegroundColor Cyan }
@@ -58,7 +58,12 @@ if (-not $SoAtualizar) {
 }
 
 Passo "Baixando o Atlas do GitHub"
+# 14/12: o repositorio mudou de atlas-cip para Atlas-DWZ — aproveita a pasta antiga, se existir
+if ((-not (Test-Path "$Clone\.git")) -and (Test-Path "$Orq\atlas-cip\.git")) {
+    Rename-Item "$Orq\atlas-cip" "Atlas-DWZ"
+}
 if (Test-Path "$Clone\.git") {
+    git -C $Clone remote set-url origin $Repo
     git -C $Clone pull --ff-only | Out-Host
 } else {
     New-Item -ItemType Directory -Force -Path $Orq | Out-Null
