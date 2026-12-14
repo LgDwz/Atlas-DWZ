@@ -1,0 +1,100 @@
+{
+  "pasta_consolidado": "C:\\CIP\\Consolidado",
+  "pasta_csv": "__DOWNLOADS__\\Nova pasta",
+  "url_planilha_google": "https://docs.google.com/spreadsheets/d/1QPtPHMr5o-GGTtY8mzDWEVhsx2bUce6vK6jArPI7bnY/edit#gid=0",
+  "url_ofs": "https://copel.etadirect.com/",
+  "url_ativa": "https://ativaext-horizonstelecom.msappproxy.net/",
+  "integrador_ativa": [
+    "BDX-ELEVIE"
+  ],
+  "polos": {
+    "CASCAVEL": {
+      "fila_ofs": "CIP",
+      "fila_ofs_id": "5676",
+      "aba_consolidado": "CONSOLIDADO CASCAVEL",
+      "aba_google": "CASCAVEL",
+      "lote_ativa": "CEL"
+    },
+    "CURITIBA": {
+      "fila_ofs": "CIP_CAPITAL",
+      "fila_ofs_id": "5522",
+      "aba_consolidado": "CONSOLIDADO CURITIBA",
+      "aba_google": "CURITIBA",
+      "lote_ativa": "CTA"
+    },
+    "LITORAL": {
+      "fila_ofs": "CIP_LITORAL",
+      "fila_ofs_id": "6765",
+      "aba_consolidado": "CONSOLIDADO LITORAL",
+      "aba_google": "MATINHOS",
+      "lote_ativa": "MAT"
+    }
+  },
+  "tarefas_executadas": [
+    "",
+    "GPON Cliente",
+    "Novo Cliente"
+  ],
+  "tarefas_executadas_extra": {
+    "CURITIBA": [
+      "RDM - NAP/FTTA Modernização"
+    ]
+  },
+  "ordem_tipos": [
+    "Reparo",
+    "Ativação",
+    "Remanejamento Externo",
+    "Remanejamento Interno"
+  ],
+  "tipos_ignorar": [
+    "Refeição",
+    "Deslocamento",
+    "Assistência"
+  ],
+  "max_dias_para_tras": 15,
+  "zoom_chrome": "60%",
+  "tipos_executados": [
+    "Ativação",
+    "Ativação Corporativo",
+    "Remanejamento Externo",
+    "Remanejamento Interno",
+    "Reparo"
+  ],
+  "tipos_executados_extra": {
+    "CURITIBA": [
+      "RDM"
+    ]
+  },
+  "tipos_lancar_a_mao": [
+    "Ativação Corporativo",
+    "Remanejamento Interno",
+    "RDM",
+    "Ativação MESH"
+  ],
+  "max_janelas": 9,
+  "paralelo_por_tipo": true,
+  "tarefas_mesh": [
+    "Roteador MESH"
+  ],
+  "script_ler_boletins": "script_ativa_new_v3.py",
+  "lancar_direto_tipos_novos": [
+    "ativação",
+    "reparo",
+    "remanejamento externo"
+  ],
+  "filas_ofs_extras": [
+    [
+      "CIP - Polo Maringá",
+      "7104",
+      "CONSOLIDADO CURITIBA"
+    ]
+  ],
+  "filas_contingencia": [
+    "CIP - Polo Maringá"
+  ],
+  "resolver_reparos_em_paralelo": true,
+  "crm_mes_anterior_ate_dia": 10,
+  "crm_ignorar_boletins_descricao": [
+    "Baixa de materiais"
+  ]
+}
