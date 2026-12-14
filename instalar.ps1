@@ -14,8 +14,28 @@ function Atualizar-Path {
 function Tem($cmd) { return [bool](Get-Command $cmd -ErrorAction SilentlyContinue) }
 function Winget($id) {
     if (-not (Tem "winget")) { throw "O winget nao existe neste Windows. Instale o '$id' na mao e rode de novo." }
-    winget install -e --id $id --accept-source-agreements --accept-package-agreements --silent | Out-Host
+    # 14/12: sem "| Out-Host" (escondia o progresso) e sem perguntas escondidas
+    winget install -e --id $id --accept-source-agreements --accept-package-agreements --silent --disable-interactivity
     Atualizar-Path
+}
+# 14/12: o Python pelo winget ficou parado sem mostrar nada num PC. Agora baixa o instalador oficial do python.org
+# (com barra de progresso) e instala em modo silencioso; se der errado, tenta o winget.
+$PyVersao = "3.13.16"
+function Instalar-Python {
+    $url = "https://www.python.org/ftp/python/$PyVersao/python-$PyVersao-amd64.exe"
+    $exe = "$env:TEMP\python-$PyVersao-amd64.exe"
+    try {
+        Write-Host "Baixando o Python $PyVersao do python.org (uns 28 MB, 1 a 2 minutos)..."
+        $ProgressPreference = "SilentlyContinue"   # no PowerShell 5 a barra de progresso deixa o download muito lento
+        Invoke-WebRequest $url -OutFile $exe -UseBasicParsing
+        Write-Host "Instalando o Python (leva de 1 a 3 minutos, a janela fica parada - nao clique nela)..."
+        $p = Start-Process $exe -ArgumentList "/quiet InstallAllUsers=1 PrependPath=1 Include_launcher=1 Include_test=0" -Wait -PassThru
+        if ($p.ExitCode -ne 0) { throw "instalador do Python saiu com codigo $($p.ExitCode)" }
+        Atualizar-Path
+    } catch {
+        Write-Host "Nao deu pelo python.org ($_). Tentando pelo winget..." -ForegroundColor Yellow
+        Winget "Python.Python.3.13"
+    }
 }
 
 if (-not $SoAtualizar) {
@@ -23,7 +43,7 @@ if (-not $SoAtualizar) {
     if (-not (Tem "git")) { Write-Host "Instalando o Git..."; Winget "Git.Git" }
     $temPy = $false
     try { & py -3.13 -c "print(1)" *> $null; $temPy = ($LASTEXITCODE -eq 0) } catch { $temPy = $false }
-    if (-not $temPy) { Write-Host "Instalando o Python 3.13..."; Winget "Python.Python.3.13" }
+    if (-not $temPy) { Instalar-Python }
     $chrome = @("$env:ProgramFiles\Google\Chrome\Application\chrome.exe", "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe", "$env:LocalAppData\Google\Chrome\Application\chrome.exe")
     if (-not ($chrome | Where-Object { Test-Path $_ })) { Write-Host "Instalando o Google Chrome..."; Winget "Google.Chrome" }
     $excel = $false
