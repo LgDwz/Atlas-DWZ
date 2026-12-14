@@ -1379,6 +1379,12 @@ def preencher_ativacoes(cfg, drv, ativa, ofs, executadas, mes_ref, etapa_cb=lamb
             dup = [e for e in (form.get('erros') or []) if re.search(r'DUPLICIDADE.*tipos\s+iguais', e, re.I)]
             if dup and res in ('ok', 'rejeitar'):
                 res, motivos = 'lista', motivos + ['Duplicado em outro BM (a Copel reprova) — ver qual dos dois fica: %s' % dup[0].split('::')[-1].strip()[:120]]
+            # 14/12 (Luiz): serial repetido em outro contrato (site do inventário + registro do Atlas) e quantidade absurda
+            if plano and res == 'ok':
+                import inventario_site as IS
+                trava = IS.guarda(cfg).conferir(plano, it['ident'], dados.get('I'))
+                if trava:
+                    res, motivos = 'lista', motivos + trava
             # NAP
             sem_nap = eh_mesh or tr == 'int'   # 14/12: Rem. Interno fica na mesma caixa
             nap = (dados.get('nap') or '').strip() if not sem_nap else ''
@@ -1436,6 +1442,9 @@ def preencher_ativacoes(cfg, drv, ativa, ofs, executadas, mes_ref, etapa_cb=lamb
                     st = drv.execute_async_script(JS_STATUS_ITEM, b['num'], it['item']).get('status', '')
                     motivos.append('Submetido na 2ª tentativa (justificativas novas: %s)' % (', '.join(novas) or 'nenhuma'))
             ok = (modo == 'submeter' and not st.lower().startswith(('em preench', 'rejeitado'))) or (modo == 'salvar')
+            if ok:
+                import inventario_site as IS
+                IS.guarda(cfg).registrar(plano, it['ident'], it['item'], b['num'])
             linha.update({'Resultado': ('Submetido' if modo == 'submeter' else 'Salvo (não submetido)') if ok else 'Não submeteu — conferir',
                           'Motivo / observação': ' | '.join(motivos + (['Status agora: %s' % st] if st else []))})
         except Exception as e:

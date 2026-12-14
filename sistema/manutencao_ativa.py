@@ -587,6 +587,12 @@ def preencher_manutencoes(cfg, drv, ativa, ofs, executadas, mes_ref, modo='salva
             dup = [e for e in (form.get('erros') or []) if re.search(r'DUPLICIDADE.*tipos\s+iguais', e, re.I)]
             if dup and res == 'ok':
                 res, motivos = 'lista', motivos + ['Duplicado em outro BM (a Copel reprova): %s' % dup[0].split('::')[-1].strip()[:120]]
+            # 14/12 (Luiz): serial repetido em outro contrato (site do inventário + registro do Atlas) e quantidade absurda
+            if plano and res == 'ok':
+                import inventario_site as IS
+                trava = IS.guarda(cfg).conferir(plano, contrato, dados.get('I'), eh_rdm=eh_rdm)
+                if trava:
+                    res, motivos = 'lista', motivos + trava
             linha.update({'ONT nova': ont_n, 'ONT retirada': ont_v, 'O que foi lançado': lancado})
             if res != 'ok':
                 linha.update({'Resultado': 'Ver com o Luiz', 'Motivo / observação': ' | '.join(motivos)})
@@ -626,6 +632,9 @@ def preencher_manutencoes(cfg, drv, ativa, ofs, executadas, mes_ref, modo='salva
                 res_txt = 'Submetido' if not st.lower().startswith(('em preench', 'rejeitado')) else 'Não submeteu — conferir'
             else:
                 res_txt = 'Salvo (não submetido)'
+            if res_txt.startswith(('Submetido', 'Salvo')):
+                import inventario_site as IS
+                IS.guarda(cfg).registrar(plano, contrato, it['item'], b['num'])
             linha.update({'Resultado': res_txt, 'Motivo / observação': ' | '.join(motivos + (['Status agora: %s' % st] if st else []))})
         except Exception as e:
             log.warning('Manutenção (Beta) item %s: %s', it['item'], e)

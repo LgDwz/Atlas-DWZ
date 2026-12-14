@@ -2868,7 +2868,7 @@ def recarregar_modulos():
     import importlib
     import sys as _sys
     feitos = []
-    for nome in ('olt_cloud', 'ativacao_ativa', 'manutencao_ativa', 'lancador_direto', 'relatorio_resolucao', 'leitor_boletins', 'exportar_ksystem'):
+    for nome in ('inventario_site', 'olt_cloud', 'ativacao_ativa', 'manutencao_ativa', 'lancador_direto', 'relatorio_resolucao', 'leitor_boletins', 'exportar_ksystem'):
         mod = _sys.modules.get(nome)
         arq = getattr(mod, '__file__', None) if mod else None
         if not arq or not os.path.exists(arq):
@@ -3707,6 +3707,15 @@ def _executar(op):
                         log.error('Reparos troca de ONT (Beta) falhou: %s\n%s', e, traceback.format_exc())
                         res_m['erro'] = str(e)[:150]
 
+                # 14/12 (Luiz): inventário do Oracle pelo site CIP Platform — trava ONT repetida em contratos diferentes
+                try:
+                    import inventario_site
+                    etapa(9, 'rodando', 'Lendo o inventário do site (seriais repetidos)…')
+                    inventario_site.iniciar(cfg, drv, esperar_login)
+                except Parado:
+                    raise
+                except Exception as e:
+                    log.warning('Inventário do site: %s — sigo só com o registro local de seriais.', str(e)[:120])
                 d_rep = None
                 if op.get('manut_beta') and not op.get('so_reparos') and cfg.get('resolver_reparos_em_paralelo', True):
                     try:
