@@ -1,0 +1,7 @@
+selenium
+webdriver-manager
+customtkinter
+openpyxl
+pandas
+requests
+pywin32
