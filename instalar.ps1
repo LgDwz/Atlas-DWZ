@@ -19,17 +19,23 @@ function Winget($id) {
     Atualizar-Path
 }
 # 14/12: o Python pelo winget ficou parado sem mostrar nada num PC. Agora baixa o instalador oficial do python.org
-# (com barra de progresso) e instala em modo silencioso; se der errado, tenta o winget.
+# (barra com % no download e na instalação); se der errado, tenta o winget.
 $PyVersao = "3.13.16"
 function Instalar-Python {
     $url = "https://www.python.org/ftp/python/$PyVersao/python-$PyVersao-amd64.exe"
     $exe = "$env:TEMP\python-$PyVersao-amd64.exe"
     try {
-        Write-Host "Baixando o Python $PyVersao do python.org (uns 28 MB, 1 a 2 minutos)..."
-        $ProgressPreference = "SilentlyContinue"   # no PowerShell 5 a barra de progresso deixa o download muito lento
-        Invoke-WebRequest $url -OutFile $exe -UseBasicParsing
-        Write-Host "Instalando o Python (leva de 1 a 3 minutos, a janela fica parada - nao clique nela)..."
-        $p = Start-Process $exe -ArgumentList "/quiet InstallAllUsers=1 PrependPath=1 Include_launcher=1 Include_test=0" -Wait -PassThru
+        Write-Host "Baixando o Python $PyVersao do python.org (uns 28 MB) - a barra mostra a %..."
+        try {
+            # 14/12: o BITS mostra a barra com % e é rápido (o Invoke-WebRequest com barra é muito lento no PowerShell 5)
+            Start-BitsTransfer -Source $url -Destination $exe -DisplayName "Baixando o Python $PyVersao" -Description "python.org"
+        } catch {
+            $ProgressPreference = "SilentlyContinue"
+            Invoke-WebRequest $url -OutFile $exe -UseBasicParsing
+        }
+        Write-Host "Instalando o Python - abre uma janelinha do Python com a barra de progresso (1 a 3 minutos)..."
+        # /passive: mostra a barra de progresso do instalador do Python, sem perguntar nada
+        $p = Start-Process $exe -ArgumentList "/passive InstallAllUsers=1 PrependPath=1 Include_launcher=1 Include_test=0" -Wait -PassThru
         if ($p.ExitCode -ne 0) { throw "instalador do Python saiu com codigo $($p.ExitCode)" }
         Atualizar-Path
     } catch {
