@@ -433,10 +433,95 @@ def pergunta(titulo, msg):
     return r
 
 
-def esperar_login(sistema, instrucao, logado, recarregar=None, limite_min=20):
+def salvar_opcao_config(chave, valor):
+    """15/12: grava uma opção no config_orquestrador.json (para lembrar a chave das Opções)."""
+    try:
+        caminho = ARQ_CONFIG
+        with open(caminho, encoding='utf-8') as f:
+            c = json.load(f)
+        if c.get(chave) == valor:
+            return
+        c[chave] = valor
+        tmp = caminho + '.tmp'
+        with open(tmp, 'w', encoding='utf-8') as f:
+            json.dump(c, f, ensure_ascii=False, indent=2)
+        os.replace(tmp, caminho)
+    except Exception as e:
+        log.warning('Não consegui gravar a opção %s no config (%s).', chave, str(e)[:80])
+
+
+_BW_PERGUNTOU = {'feito': False}
+
+
+def bitwarden_pronto(cfg=None):
+    """15/12: desbloqueia o cofre do Bitwarden uma vez (pede a senha mestra numa janelinha). False = segue sem ele."""
+    try:
+        import cofre_bitwarden as BW
+    except Exception:
+        return False
+    if BW.ativo():
+        return True
+    cfg = cfg or carregar_config()
+    if not cfg.get('usar_bitwarden', False) or _BW_PERGUNTOU['feito']:
+        return False
+    _BW_PERGUNTOU['feito'] = True          # pergunta uma vez só por rodada
+    if not BW.instalado():
+        log.warning('Bitwarden ligado nas Opções, mas o programa "bw" não está instalado neste PC (o "Atlas - Atualizar" instala). Logins manuais.')
+        return False
+    if UI is None or not hasattr(UI, 'pedir_senha'):
+        return False
+    senha = UI.pedir_senha('Bitwarden', 'Senha mestra do Bitwarden (para o Atlas fazer os logins sozinho).\n'
+                                        'Ela não é gravada. Deixe vazio para fazer os logins à mão nesta rodada.')
+    if not senha:
+        log.info('Bitwarden: sem senha mestra — logins manuais nesta rodada.')
+        return False
+    ok = BW.desbloquear(senha)
+    senha = None
+    if ok:
+        log.info('Bitwarden: cofre desbloqueado — os logins vão ser feitos sozinhos.')
+    else:
+        log.warning('Bitwarden: %s — logins manuais nesta rodada.', BW.motivo())
+    return ok
+
+
+def bitwarden_trancar():
+    _BW_PERGUNTOU['feito'] = False
+    try:
+        import cofre_bitwarden as BW
+        import login_auto
+        BW.trancar()
+        login_auto.nova_rodada()
+    except Exception:
+        pass
+
+
+def login_bitwarden(sistema, drv, logado):
+    """15/12: tenta entrar sozinho pelo Bitwarden. True = logado."""
+    try:
+        import login_auto
+        if login_auto.sistema_do_nome(sistema) is None or not bitwarden_pronto():
+            return False
+        if UI is not None:
+            UI.pedir_login(sistema, 'Estou entrando sozinho pelo Bitwarden — se o celular pedir para aprovar o acesso, aprove.')
+        try:
+            return login_auto.tentar(drv, sistema, logado)
+        finally:
+            if UI is not None:
+                UI.login_ok()
+    except Parado:
+        raise
+    except Exception as e:
+        log.warning('Bitwarden: o login automático no %s falhou (%s) — faça à mão.', sistema, str(e)[:100])
+        return False
+
+
+def esperar_login(sistema, instrucao, logado, recarregar=None, limite_min=20, drv=None):
     """Espera a pessoa logar. Continua quando percebe o login sozinho OU quando a pessoa clica em "OK — já estou logado".
-    Um clique libera todas as janelas que estiverem esperando login naquele momento."""
+    Um clique libera todas as janelas que estiverem esperando login naquele momento.
+    15/12: com o Bitwarden ligado (Opções), antes de pedir tenta entrar sozinho com o usuário/senha do cofre."""
     if logado():
+        return
+    if drv is not None and login_bitwarden(sistema, drv, logado):
         return
     log.info('Aguardando login no %s…', sistema)
     if UI is not None:
@@ -490,7 +575,7 @@ def entrar_cob(drv, cfg):
             except Exception:
                 return False
         esperar_login('COB', 'Entre no COB (cob.liggatelecom.com.br) NESSA janela do Chrome. É de lá que eu pego a NAP quando o WFM não tem.',
-                      logado, recarregar=lambda: drv.get(url))
+                      logado, recarregar=lambda: drv.get(url), drv=drv)
         return drv.current_window_handle
     except Parado:
         raise
@@ -816,7 +901,7 @@ class OFS:
                 return
             time.sleep(1)
         esperar_login('OFS', 'Entre no copel.etadirect.com até aparecer o Console de Alocação.', self._logado,
-                      recarregar=lambda: self.drv.get(self.cfg['url_ofs']))
+                      recarregar=lambda: self.drv.get(self.cfg['url_ofs']), drv=self.drv)
 
     def _clicar(self, el):
         self.drv.execute_script('arguments[0].scrollIntoView({block:"center"});', el)
@@ -2027,7 +2112,8 @@ class Ativa:
         except Exception:
             pass
         esperar_login(self.nome, 'Faça o login da Microsoft (Ligga) NESSA janela do Chrome até aparecer o menu do AtivaContratos. Dica: marque "Manter conectado".',
-                      self._logado, recarregar=lambda: self.drv.get(self.cfg['url_ativa'] + 'contratos/index.php'), limite_min=self.limite_login)
+                      self._logado, recarregar=lambda: self.drv.get(self.cfg['url_ativa'] + 'contratos/index.php'), limite_min=self.limite_login,
+                      drv=self.drv)
         self._avisar_sessao()
 
     def _fora_do_ar(self):
@@ -2483,6 +2569,16 @@ class _TelaLeitor:
 
     def pausa(self, mensagem, botao='Continuar'):
         log.info('Ler boletins: %s', mensagem)
+        d = getattr(self, 'drv', None)
+        if d is not None:   # 15/12: Bitwarden — entra sozinho no CRM e o leitor tenta de novo
+            def _crm_logado():
+                try:
+                    return not d.execute_script("var p=document.querySelector('input[type=password]');"
+                                                "return !!(p && p.offsetParent!==null);")
+                except Exception:
+                    return False
+            if login_bitwarden('CRM', d, _crm_logado):
+                return
         if UI is None:
             input('\n>>> %s  (ENTER para continuar) ' % mensagem)
             return
@@ -2619,6 +2715,7 @@ def ler_boletins_crm(cfg, drv, ativa):
         return ler_boletins_crm_cip(cfg, drv, ativa)
     import leitor_boletins
     ui = _TelaLeitor()
+    ui.drv = drv   # 15/12: para o login do CRM pelo Bitwarden
     crm = (cfg.get('crm_url') or 'http://212.85.22.151:5000').strip().rstrip('/')
     if not crm.lower().startswith('http'):
         crm = 'http://' + crm
@@ -2721,6 +2818,7 @@ def ler_boletins_crm_cip(cfg, drv, ativa):
     etapa(10, 'rodando', 'Preparando o leitor…')
     core, js_arq = carregar_leitor_crm(cfg)
     ui = _TelaLeitor()
+    ui.drv = drv   # 15/12: para o login do CRM pelo Bitwarden
     crm = core.normalizar_crm(cfg.get('crm_url') or core.CRM_PADRAO)
     js = core.achar_leitor_js(crm, js_arq if os.path.isfile(js_arq) else '')
     if ativa is None:
@@ -2878,7 +2976,7 @@ def recarregar_modulos():
     import importlib
     import sys as _sys
     feitos = []
-    for nome in ('inventario_site', 'olt_cloud', 'ativacao_ativa', 'manutencao_ativa', 'lancador_direto', 'relatorio_resolucao', 'leitor_boletins', 'exportar_ksystem'):
+    for nome in ('cofre_bitwarden', 'login_auto', 'vpn_forti', 'inventario_site', 'olt_cloud', 'ativacao_ativa', 'manutencao_ativa', 'lancador_direto', 'relatorio_resolucao', 'leitor_boletins', 'exportar_ksystem'):
         mod = _sys.modules.get(nome)
         arq = getattr(mod, '__file__', None) if mod else None
         if not arq or not os.path.exists(arq):
@@ -3450,6 +3548,9 @@ def _executar(op):
                                 except Exception:
                                     pass
 
+                    for _, _d, _a in pendentes:   # 15/12: Bitwarden em cada janela antes de pedir
+                        if not _a._logado():
+                            login_bitwarden('Ativa', _d, _a._logado)
                     esperar_login('Ativa (janelas %s)' % nums,
                                   'Já abri as %d janelas: faça o login da Microsoft em TODAS (e-mail, senha e o autenticador). '
                                   'Marque "Manter conectado". Quando terminar todas, clique em OK uma vez só.' % len(pendentes),
@@ -4224,6 +4325,14 @@ class App:
         ev.wait()
         return res.get('r', False)
 
+    def pedir_senha(self, titulo, msg):
+        """15/12: janelinha com campo de senha (●●●). Devolve o texto ou '' se cancelar."""
+        import threading
+        ev, res = threading.Event(), {}
+        self.fila.put(('senha', titulo, msg, ev, res))
+        ev.wait()
+        return res.get('r') or ''
+
     # ── laço da tela ──
     def _bombear(self):
         import queue
@@ -4301,6 +4410,17 @@ class App:
                 elif tipo == 'ask':
                     it[4]['r'] = messagebox.askyesno(it[1], it[2], parent=self.raiz)
                     it[3].set()
+                elif tipo == 'senha':
+                    try:
+                        from tkinter import simpledialog
+                        try:
+                            self.raiz.deiconify()
+                            self.raiz.lift()
+                        except Exception:
+                            pass
+                        it[4]['r'] = simpledialog.askstring(it[1], it[2], show='●', parent=self.raiz)
+                    finally:
+                        it[3].set()
                 elif tipo == 'fim':
                     self._terminou(*it[1:])
         except queue.Empty:
@@ -4664,6 +4784,7 @@ class App:
     def _terminou(self, como, a, resumo):
         from tkinter import messagebox
         self.rodando = False
+        bitwarden_trancar()   # 15/12: o cofre só fica aberto durante a rodada
         if self.t0:
             dur = self._fmt_tempo(time.time() - self.t0)
             self.lbl_tempo.configure(text=dur, fg=COR['texto'])
@@ -4752,6 +4873,7 @@ class App:
         if self.rodando and not messagebox.askyesno('Sair', 'O orquestrador está rodando. Fechar mesmo assim?', parent=self.raiz):
             return
         self.parar.set()
+        bitwarden_trancar()
         for aut in list(self.auts):
             try:
                 aut.request_stop()
@@ -5010,6 +5132,8 @@ class AppNova(App):
         self.var_so_mesh = tk.BooleanVar(value=False)
         self.var_exp_ks = tk.BooleanVar(value=False)   # 10/12: Resolver só exporta o JSON do K.System
         self.var_rem = tk.BooleanVar(value=False)   # 14/12: Remanejamentos e RDM (novo — testar no "Só testar")
+        self.var_bw = tk.BooleanVar(value=bool(carregar_config().get('usar_bitwarden', False)))   # 15/12: logins pelo Bitwarden
+        self.var_bw.trace_add('write', lambda *_: salvar_opcao_config('usar_bitwarden', bool(self.var_bw.get())))
         self.var_conferir_tudo = tk.BooleanVar(value=False)
         for v in (self.var_conferir, self.var_so_cons, self.var_beta_manut, self.var_so_reparos, self.var_so_mesh, self.var_conferir_tudo, self.var_exp_ks, self.var_rem):
             v.trace_add('write', lambda *_: self._resumo_opcoes())
@@ -5223,6 +5347,9 @@ class AppNova(App):
                          ('Só exportar o JSON do K.System (lê todos os BMs do mês: Aprovado, Aprov. Condicional e Em Aprovação — não mexe em nada)', self.var_exp_ks),
                          ('NOVO: também Remanejamento Externo, Remanejamento Interno e RDM (teste primeiro no "Só testar")', self.var_rem)):
             ctk.CTkSwitch(d, text=txt, variable=var, font=FT(12), text_color=PAL['texto'], progress_color=PAL['azul']).pack(anchor='w', padx=22, pady=4)
+        self._lbl(d, 'Logins', 14, 'bold').pack(anchor='w', padx=22, pady=(14, 4))
+        ctk.CTkSwitch(d, text='Fazer os logins sozinho pelo Bitwarden (pede a senha mestra no começo; liga a VPN sozinho)', variable=self.var_bw,
+                      font=FT(12), text_color=PAL['texto'], progress_color=PAL['azul']).pack(anchor='w', padx=22, pady=4)
         self._lbl(d, 'O Resolver sempre abre 2 janelas: uma para as ativações e outra para os reparos com troca de ONT.', 11, cor=PAL['fraco']).pack(anchor='w', padx=22, pady=(12, 0))
         self._lbl(d, 'O lançador direto (MESH, Corporativo e Rem. Interno) já é o padrão.', 11, cor=PAL['fraco']).pack(anchor='w', padx=22, pady=(2, 0))
         ctk.CTkButton(d, text='Fechar', command=d.destroy, width=100, height=32, corner_radius=8, font=FT(12, 'bold'),

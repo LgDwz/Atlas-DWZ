@@ -108,6 +108,18 @@ class OLTCloud:
         except Exception as e:      # 24/11: sem VPN o Chrome dá ERR_NAME_NOT_RESOLVED e o get estoura — é o mesmo caso da página de erro
             log.warning('OLT Cloud não abriu (%s) — VPN desligada?', str(e).split('\n')[0][:80])
         time.sleep(2)
+        if self._pagina_de_erro() and self.cfg.get('ligar_vpn_sozinho', True):
+            # 15/12 (Luiz): o Atlas abre o FortiClient e clica em Conectar sozinho ("VPN Ligga" já cadastrada)
+            try:
+                import vpn_forti
+                if vpn_forti.ligar():
+                    try:
+                        d.get(self.url)
+                    except Exception:
+                        pass
+                    time.sleep(3)
+            except Exception as e:
+                log.warning('VPN: não consegui ligar sozinho (%s).', str(e)[:100])
         if self._pagina_de_erro():
             try:
                 import os
@@ -126,7 +138,7 @@ class OLTCloud:
                                lambda: not self._pagina_de_erro() and self._logado(), recarregar=_recarregar)
         if not self._logado():
             self.esperar_login('OLT Cloud', 'Entre no OLT Cloud (volt.liggatelecom.com.br) nessa aba do Chrome até aparecer a lista de ONUs.',
-                               self._logado, recarregar=lambda: d.get(self.url))
+                               self._logado, recarregar=lambda: d.get(self.url), drv=d)
 
     def buscar(self, contratos, lote=25):
         """{contrato: [ {sn, sn_ativa, modelo, cto, status, rx_onu, alteracao} ]} — busca em lotes com "||"."""

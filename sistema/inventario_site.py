@@ -170,7 +170,7 @@ class Guarda:
                 except Exception:
                     return False
             esperar_login('CIP Platform', 'Entre no site ciptelecom.site nessa aba do Chrome (o inventário do Oracle) e clique em "OK — já estou logado".',
-                          logado, recarregar=lambda: drv.get(base + '/inventario'))
+                          logado, recarregar=lambda: drv.get(base + '/inventario'), drv=drv)
             hoje = dt.date.today()
             ini = hoje.replace(day=1)
             janelas = []
